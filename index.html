@@ -866,6 +866,8 @@ input::placeholder { color: var(--muted2); }
         <input type="text" id="kundeAdresse" placeholder="Straße, PLZ, Stadt" oninput="onAdresseChange()" autocomplete="off">
         <div class="autocomplete-dropdown" id="adresseDropdown"></div>
       </div>
+      <div id="startHinweis" style="font-size:0.62rem;color:var(--muted);margin-top:6px;line-height:1.5;"></div>
+      <button class="btn-maps" onclick="kmNeuBerechnen()">↻ km neu berechnen (ab Startadresse)</button>
       <button class="btn-maps" onclick="openMaps()">🗺 In Google Maps öffnen</button>
 
       <div id="kmInfoBox" style="display:none;margin-top:12px;background:var(--s3);border:1px solid var(--border2);border-radius:8px;padding:12px 14px;">
@@ -1173,7 +1175,7 @@ input::placeholder { color: var(--muted2); }
   <div class="card">
     <div class="card-body">
       <div style="font-size:0.65rem;color:var(--muted);margin-bottom:6px;letter-spacing:0.1em;text-transform:uppercase;">Deine Adresse (Startpunkt)</div>
-      <input type="text" id="startAdresse" value="Dorfstraße 9, 52441 Linnich" placeholder="Dorfstraße 9, 52441 Linnich" oninput="saveSettings()">
+      <input type="text" id="startAdresse" value="Dorfstraße 9, 52441 Linnich" placeholder="Dorfstraße 9, 52441 Linnich" oninput="saveSettings();startHinweis()">
       <div style="font-size:0.62rem;color:var(--muted);margin-top:6px;line-height:1.5;">Wird bei jedem Angebot mit gespeichert (Supabase).</div>
     </div>
   </div>
@@ -1749,7 +1751,7 @@ async function fetchDieselPreis() {
 }
 
 // ── INIT ──
-window.addEventListener('DOMContentLoaded', () => { loadSettings(); loadFromURL(); recalcDiesel(); calc(); });
+window.addEventListener('DOMContentLoaded', () => { loadSettings(); loadFromURL(); recalcDiesel(); calc(); startHinweis(); });
 
 document.addEventListener('click', (e) => {
   if(!e.target.closest('.autocomplete-wrap')) closeDropdown();
@@ -2014,6 +2016,7 @@ function showDropdown(features) {
 }
 
 async function calcDistanceFromCoords(destCoords) {
+  const _stufe = sliderStd ? sliderStufe(parseInt(document.getElementById('preisSlider').value)) : 0;   // Preisstufe behalten
   const key = v('orsKey').trim();
   if(!key) { setKmStatus('err', 'Kein API Key'); return; }
   const start = startAdr();
@@ -2034,6 +2037,7 @@ async function calcDistanceFromCoords(destCoords) {
     lastKmAuto = { km, min };
     setKmStatus('ok', `${km} km · ca. ${min} min (automatisch)`);
     calc();
+    if(_stufe) gbSetStufe(_stufe);
   } catch(e) { setKmStatus('err', 'Fehler: ' + e.message); }
 }
 
@@ -2063,6 +2067,7 @@ function anfahrtAutoKlappen(state) {
 }
 
 async function fetchDistance(destination) {
+  const _stufe = sliderStd ? sliderStufe(parseInt(document.getElementById('preisSlider').value)) : 0;   // Preisstufe behalten
   const key = v('orsKey').trim();
   if(!key) { setKmStatus('err', 'Kein API Key – in Einstellungen eintragen'); return; }
   const start = startAdr();
@@ -2084,6 +2089,7 @@ async function fetchDistance(destination) {
     lastKmAuto = { km, min };
     setKmStatus('ok', `${km} km · ca. ${min} min (automatisch)`);
     calc();
+    if(_stufe) gbSetStufe(_stufe);
   } catch(e) { setKmStatus('err', 'Fehler: ' + e.message); }
 }
 
@@ -2106,6 +2112,23 @@ function openMaps() {
   const addr  = v('kundeAdresse').trim();
   const start = startAdr();
   window.open(`https://www.google.com/maps/dir/${encodeURIComponent(start)}/${encodeURIComponent(addr||'')}`, '_blank');
+}
+
+// ── km NEU BERECHNEN (aus der eingetragenen Kundenadresse) ──
+async function kmNeuBerechnen() {
+  const adr = v('kundeAdresse').trim();
+  if(adr.length < 4) {
+    setKmStatus('err', 'Bitte zuerst die vollständige Kundenadresse eintragen (Straße, PLZ, Ort)');
+    document.getElementById('kundeAdresse').focus();
+    return false;
+  }
+  setKmStatus('loading', 'Berechne Entfernung ab ' + startAdr() + ' …');
+  await fetchDistance(adr);
+  return /dot-ok/.test(document.getElementById('kmDot').className);
+}
+function startHinweis() {
+  const el = document.getElementById('startHinweis');
+  if(el) el.textContent = 'Start: ' + startAdr();
 }
 
 // ── STUNDENLOHN ──
@@ -3112,6 +3135,7 @@ let sbKunde = null;          // aktuell ausgewählter Kunde {id, name, adresse, 
 let sbLetztesAngebot = null; // letztes gespeichertes Angebot dieses Kunden
 let sbAngebote = [], sbAuswahlIdx = 0;   // Angebote des Kunden + ausgewähltes Angebot
 let sbSucheTimeout = null;
+let sbRegen = null;          // Angebot, das gerade neu berechnet wird {id, datum}
 
 function sbCfg() {
   const url = v('supabaseUrl').trim().replace(/\/+$/, '');
@@ -3260,12 +3284,15 @@ function sbRenderInfo(rows, loading = false, err = '') {
         + `</button></div>`;
     }).join('') + `</div>`;
     h += `<button class="sb-info-btn" onclick="sbUebernehmen()">↓ Details übernehmen</button>`;
+    h += `<button class="sb-info-btn" onclick="sbNeuBerechnen()" title="Angebot laden, km ab aktueller Startadresse neu berechnen, danach speichern">↻ Neu berechnen (aktuelle Startadresse)</button>`;
+    if(sbRegen) h += `<div class="sb-info-line" style="color:var(--gold2);margin-top:6px;">Neu berechnet aus dem Angebot vom ${sbDatum(sbRegen.datum)} – Adresse prüfen, dann „Kunde &amp; Angebot speichern“.</div>`;
   }
   box.innerHTML = h;
 }
 
 function sbClearKunde() {
   sbKunde = null;
+  sbRegen = null;
   sbLetztesAngebot = null;
   sbAngebote = []; sbAuswahlIdx = 0;
   sbRenderInfo();
@@ -3340,6 +3367,20 @@ function sbUebernehmen() {
   sbToast('✓ Details übernommen');
 }
 
+// ── Bestehendes Angebot neu berechnen: Details laden + km ab Startadresse ──
+async function sbNeuBerechnen() {
+  const a = sbLetztesAngebot;
+  if(!a) return;
+  sbRegen = { id: a.id, datum: a.erstellt_am };
+  sbUebernehmen();
+  const head = document.getElementById('anfahrtHead'), body = document.getElementById('anfahrtBody');
+  head.classList.remove('closed'); body.classList.remove('closed');
+  const ok = await kmNeuBerechnen();
+  sbRenderInfo(sbAngebote);
+  if(ok) sbToast('✓ Neu berechnet ab ' + startAdr());
+  else alert('Die km konnten nicht neu berechnet werden.\n\nBitte die vollständige Kundenadresse (Straße, PLZ, Ort) eintragen und aus der Vorschlagsliste wählen – danach „Kunde & Angebot speichern“.');
+}
+
 // ── Speichern: Kunde anlegen/aktualisieren + Angebot als neuer Eintrag ──
 async function sbSaveAngebot() {
   if(!sbCfg()) { alert('Supabase nicht konfiguriert – bitte URL und Key in den Einstellungen eintragen.'); return; }
@@ -3412,6 +3453,12 @@ async function sbSaveAngebot() {
       angebot_text: buildText()
     };
     await sbFetch('angebote', { method: 'POST', body: JSON.stringify(angebot) });
+
+    // Neu berechnetes Angebot: altes ersetzen?
+    if(sbRegen && sbRegen.id && confirm(`Neues Angebot gespeichert.\n\nDas alte Angebot vom ${sbDatum(sbRegen.datum)} löschen (ersetzen)?\n\nOK = alt löschen · Abbrechen = beide behalten`)) {
+      try { await sbFetch(`angebote?id=eq.${sbRegen.id}`, { method: 'DELETE' }); } catch(e) { alert('Altes Angebot konnte nicht gelöscht werden: ' + e.message); }
+    }
+    sbRegen = null;
 
     // Auswahl + Info-Box aktualisieren
     sbKunde = { id: kundeId, ...kundeData };
