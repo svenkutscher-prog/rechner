@@ -1173,7 +1173,8 @@ input::placeholder { color: var(--muted2); }
   <div class="card">
     <div class="card-body">
       <div style="font-size:0.65rem;color:var(--muted);margin-bottom:6px;letter-spacing:0.1em;text-transform:uppercase;">Deine Adresse (Startpunkt)</div>
-      <input type="text" id="startAdresse" value="Linnich, Deutschland" oninput="saveSettings()">
+      <input type="text" id="startAdresse" value="Dorfstraße 9, 52441 Linnich" placeholder="Dorfstraße 9, 52441 Linnich" oninput="saveSettings()">
+      <div style="font-size:0.62rem;color:var(--muted);margin-top:6px;line-height:1.5;">Wird bei jedem Angebot mit gespeichert (Supabase).</div>
     </div>
   </div>
 
@@ -1874,12 +1875,17 @@ function loadSettings() {
       if(el.type === 'checkbox') el.checked = !!val;
       else el.value = val;
     });
+    // alte Startadresse (nur Ort) auf die genaue Adresse umstellen
+    const sa = document.getElementById('startAdresse');
+    if(sa && (!sa.value.trim() || /^linnich(,\s*deutschland)?$/i.test(sa.value.trim()))) sa.value = START_STANDARD;
     toggleEigenText();
     togglePreisOption();
   } catch(e){}
 }
 
 // ── HELPERS ──
+const START_STANDARD = 'Dorfstraße 9, 52441 Linnich';
+function startAdr() { return v('startAdresse').trim() || START_STANDARD; }
 function v(id) { return document.getElementById(id)?.value ?? ''; }
 function n(id) { return parseFloat(document.getElementById(id)?.value) || 0; }
 function step(id, d) {
@@ -2010,7 +2016,7 @@ function showDropdown(features) {
 async function calcDistanceFromCoords(destCoords) {
   const key = v('orsKey').trim();
   if(!key) { setKmStatus('err', 'Kein API Key'); return; }
-  const start = v('startAdresse') || 'Linnich, Deutschland';
+  const start = startAdr();
   setKmStatus('loading', 'Berechne Entfernung …');
   try {
     const geo1 = await geocode(start, key);
@@ -2059,7 +2065,7 @@ function anfahrtAutoKlappen(state) {
 async function fetchDistance(destination) {
   const key = v('orsKey').trim();
   if(!key) { setKmStatus('err', 'Kein API Key – in Einstellungen eintragen'); return; }
-  const start = v('startAdresse') || 'Eupen, Belgien';
+  const start = startAdr();
   try {
     const geo1     = await geocode(start, key);
     const geo2res  = await geocodeWithName(destination, key);
@@ -2098,7 +2104,7 @@ async function geocodeWithName(query, key) {
 }
 function openMaps() {
   const addr  = v('kundeAdresse').trim();
-  const start = v('startAdresse') || 'Eupen, Belgien';
+  const start = startAdr();
   window.open(`https://www.google.com/maps/dir/${encodeURIComponent(start)}/${encodeURIComponent(addr||'')}`, '_blank');
 }
 
@@ -3400,6 +3406,7 @@ async function sbSaveAngebot() {
         preisEinzel: n('pExtraE'),
         preisGruppe: n('pExtraG'),
         km: n('kmVal'),
+        start: startAdr(),
         stufe: sliderStd ? sliderStufe(parseInt(document.getElementById('preisSlider').value)) * 5 : 0
       },
       angebot_text: buildText()
