@@ -1137,7 +1137,7 @@ input::placeholder { color: var(--muted2); }
 <div class="wrap">
 
   <div class="set-group-title">🔑 OpenRouteService API</div>
-  <div class="api-note">Kostenlos unter <strong>openrouteservice.org</strong> registrieren → API Key kopieren → hier eintragen.</div>
+  <div class="api-note">Kostenlos unter <strong>openrouteservice.org</strong> registrieren (Abfragen laufen über api.heigit.org) → API Key kopieren → hier eintragen.</div>
   <div class="card">
     <div class="card-body">
       <div class="row"><label class="lbl">API Key<small>Wird lokal gespeichert</small></label></div>
@@ -1982,7 +1982,7 @@ async function fetchSuggestions(query) {
   const key = v('orsKey').trim();
   if(!key) { setKmStatus('err', 'Kein API Key – in Einstellungen eintragen'); return; }
   try {
-    const res  = await fetch(`https://api.openrouteservice.org/geocode/search?api_key=${key}&text=${encodeURIComponent(query)}&size=5`);
+    const res  = await fetch(`https://api.heigit.org/pelias/v1/search?api_key=${key}&text=${encodeURIComponent(query)}&size=5`);
     const data = await res.json();
     const features = data.features || [];
     if(!features.length) { setKmStatus('err', 'Keine Adresse gefunden'); return; }
@@ -2024,7 +2024,7 @@ async function calcDistanceFromCoords(destCoords) {
   try {
     const geo1 = await geocode(start, key);
     if(!geo1) { setKmStatus('err', 'Startadresse nicht gefunden'); return; }
-    const res = await fetch('https://api.openrouteservice.org/v2/directions/driving-car', {
+    const res = await fetch('https://api.heigit.org/openrouteservice/v2/directions/driving-car', {
       method: 'POST',
       headers: { 'Authorization': key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ coordinates: [geo1, destCoords] })
@@ -2076,7 +2076,7 @@ async function fetchDistance(destination) {
     const geo2res  = await geocodeWithName(destination, key);
     if(!geo1 || !geo2res) { setKmStatus('err', 'Adresse nicht gefunden'); return; }
     if(geo2res.name) resolvedOrtName = geo2res.name.charAt(0).toUpperCase() + geo2res.name.slice(1);
-    const res = await fetch('https://api.openrouteservice.org/v2/directions/driving-car', {
+    const res = await fetch('https://api.heigit.org/openrouteservice/v2/directions/driving-car', {
       method: 'POST',
       headers: { 'Authorization': key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ coordinates: [geo1, geo2res.coords] })
@@ -2094,13 +2094,13 @@ async function fetchDistance(destination) {
 }
 
 async function geocode(query, key) {
-  const res  = await fetch(`https://api.openrouteservice.org/geocode/search?api_key=${key}&text=${encodeURIComponent(query)}&size=1`);
+  const res  = await fetch(`https://api.heigit.org/pelias/v1/search?api_key=${key}&text=${encodeURIComponent(query)}&size=1`);
   const data = await res.json();
   const feat = data.features?.[0];
   return feat ? feat.geometry.coordinates : null;
 }
 async function geocodeWithName(query, key) {
-  const res  = await fetch(`https://api.openrouteservice.org/geocode/search?api_key=${key}&text=${encodeURIComponent(query)}&size=1`);
+  const res  = await fetch(`https://api.heigit.org/pelias/v1/search?api_key=${key}&text=${encodeURIComponent(query)}&size=1`);
   const data = await res.json();
   const feat = data.features?.[0];
   if(!feat) return null;
