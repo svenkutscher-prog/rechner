@@ -2253,6 +2253,7 @@ function calc() {
   const heimfahrtKosten = heimfahrtKm > 0
     ? parseFloat(((verbrauchL / 100) * dieselPreis * heimfahrtKm).toFixed(2)) : 0;
   const heimfahrtZuschlag = heimfahrtAdd ? heimfahrtKosten : 0;
+  window._fahrt = { kosten: Math.round(fahrtKosten * 100) / 100, heimfahrt: Math.round(heimfahrtZuschlag), kmPreis: pKm };   // fürs Speichern (05.12.2026)
 
   const hkEl = document.getElementById('heimfahrtKosten');
   const hdEl = document.getElementById('heimfahrtDetail');
@@ -3446,6 +3447,9 @@ async function sbSaveAngebot() {
         preisBetrag: v('optPreisBetrag'),
         preisEinzel: n('pExtraE'),
         preisGruppe: n('pExtraG'),
+        fahrtkosten: (window._fahrt || {}).kosten ?? null,   // km × 2 × €/km, wie im Angebot berechnet (05.12.2026)
+        heimfahrt:   (window._fahrt || {}).heimfahrt ?? null,
+        kmPreis:     (window._fahrt || {}).kmPreis ?? null,
         km: n('kmVal'),
         start: startAdr(),
         stufe: sliderStd ? sliderStufe(parseInt(document.getElementById('preisSlider').value)) * 5 : 0
